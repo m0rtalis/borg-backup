@@ -8,7 +8,7 @@ build tag=image version="dev":
 verify: build
     ./test/verify {{image}}
 
-# Verify and push X.Y.Z as X.Y.Z, X.Y, X and latest, then tag vX.Y.Z
+# Verify and push X.Y.Z as X.Y.Z, X.Y, X and latest, then tag vX.Y.Z and create the GitHub release
 release version:
     #!/usr/bin/env bash
     set -euo pipefail
@@ -16,6 +16,8 @@ release version:
     [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version must be X.Y.Z"; exit 1; }
     [[ "$(git branch --show-current)" == main ]] || { echo "Release from main"; exit 1; }
     [[ -z "$(git status --porcelain)" ]] || { echo "Working tree not clean"; exit 1; }
+    git fetch --quiet --tags origin main
+    [[ "$(git rev-parse HEAD)" == "$(git rev-parse origin/main)" ]] || { echo "main differs from origin/main"; exit 1; }
     latest="$(git tag --list 'v*' --sort=-v:refname | head -n 1)"
     [[ "$(printf '%s\n%s\n' "${latest#v}" "${version}" | sort -V | tail -n 1)" == "${version}" && "${latest#v}" != "${version}" ]] \
         || { echo "${version} is not newer than ${latest#v}"; exit 1; }
@@ -30,8 +32,5 @@ release version:
         docker push "{{repo}}:${tag}"
     done
     git tag -a "v${version}" -m "v${version}"
-    if git remote get-url origin >/dev/null 2>&1; then
-        git push origin "v${version}"
-    else
-        echo "No origin remote, v${version} is local only"
-    fi
+    git push origin "v${version}"
+    gh release create "v${version}" --verify-tag --generate-notes --notes-start-tag "${latest}"
