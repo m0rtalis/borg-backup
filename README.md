@@ -164,3 +164,10 @@ just release 1.2.0   # verify, push 1.2.0, 1.2, 1 and latest, tag v1.2.0
 Versions are SemVer for the image interface (env vars, volumes, scripts, behavior): major for breaking changes, minor for features and tool upgrades, patch for fixes. The version is in the `org.opencontainers.image.version` label. Pin consumers to a minor tag such as `1.2`, not `latest`.
 
 Borg and rclone are downloaded with signature checks; bump `BORG_VERSION` / `RCLONE_VERSION` in the `Dockerfile` to upgrade. Image is `linux/amd64` only.
+
+## Updates
+
+Renovate opens PRs for the Debian base image, `BORG_VERSION`, `RCLONE_VERSION` and `MARIADB_VERSION` in the `Dockerfile`, and the GitHub Actions. It runs self-hosted as a GitHub Actions workflow (`.github/workflows/renovate.yml`, daily early morning, or manually via "Run workflow"); config in `renovate.json`. The workflow needs the repo secret `RENOVATE_TOKEN`: a fine-grained token for this repo only, read/write on contents, pull requests, issues, commit statuses and workflows.
+
+- Borg, MariaDB and Debian majors only appear on the "Dependency Dashboard" issue; tick them there when ready to migrate.
+- Only GitHub Actions updates (including the Renovate image in the workflow) are automerged. There is no CI, so run `just verify` before merging the others and `just release` to publish them.

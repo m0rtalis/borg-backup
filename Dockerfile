@@ -1,10 +1,12 @@
 FROM debian:bookworm AS builder
 
 # https://github.com/borgbackup/borg/releases/
+# renovate: datasource=github-releases depName=borgbackup/borg
 ARG BORG_VERSION="1.4.3"
 ARG BORG_GPG="9F88FB52FAF7B393"
 
 # https://rclone.org/release_signing/
+# renovate: datasource=github-releases depName=rclone/rclone
 ARG RCLONE_VERSION="v1.72.1"
 ARG RCLONE_GPG="FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA"
 
@@ -50,6 +52,7 @@ ENV LANG=C.UTF-8 \
     DEBIAN_FRONTEND=noninteractive
 
 # MariaDB client series, https://mariadb.org/mariadb/all-releases/
+# renovate: datasource=docker depName=mariadb
 ARG MARIADB_VERSION="12.3"
 
 # signed-by instead of trusted.gpg.d: a key there is trusted for every repository
