@@ -2,7 +2,7 @@ FROM debian:bookworm AS builder
 
 # https://github.com/borgbackup/borg/releases/
 # renovate: datasource=github-releases depName=borgbackup/borg
-ARG BORG_VERSION="1.4.3"
+ARG BORG_VERSION="1.4.5"
 ARG BORG_GPG="9F88FB52FAF7B393"
 
 # https://rclone.org/release_signing/
