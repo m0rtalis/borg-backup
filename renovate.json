@@ -1,0 +1,51 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    "customManagers:dockerfileVersions"
+  ],
+  "timezone": "Europe/Berlin",
+  "labels": [
+    "renovate"
+  ],
+  "assignees": [
+    "m0rtalis"
+  ],
+  "prHourlyLimit": 5,
+  "minimumReleaseAge": "3 days",
+  "minimumReleaseAgeBehaviour": "timestamp-optional",
+  "packageRules": [
+    {
+      "description": "Keep images pinned by tag and digest",
+      "matchManagers": [
+        "dockerfile"
+      ],
+      "pinDigests": true
+    },
+    {
+      "description": "Majors need manual work: Borg 2 has a new repo format, a MariaDB series must match the servers, the Debian codename is also in the apt repos",
+      "matchPackageNames": [
+        "borgbackup/borg",
+        "mariadb",
+        "debian"
+      ],
+      "matchUpdateTypes": [
+        "major"
+      ],
+      "dependencyDashboardApproval": true
+    },
+    {
+      "description": "Low-risk: GitHub Actions only",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch",
+        "digest"
+      ],
+      "automerge": true,
+      "ignoreTests": true
+    }
+  ]
+}
