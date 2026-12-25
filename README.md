@@ -156,7 +156,7 @@ Requires [just](https://github.com/casey/just).
 ```sh
 just build           # docker build
 just verify          # build + backup/prune/check/restore against throwaway MariaDB containers
-just release 1.2.0   # verify, push 1.2.0, 1.2, 1 and latest, tag v1.2.0
+just release 1.2.0   # verify, push 1.2.0, 1.2, 1 and latest, tag v1.2.0, create the GitHub release
 ```
 
 `just verify` is self-contained (Docker only). It covers files only, MariaDB, MariaDB with a `prepare` hook and a custom `MYSQL_PORT`, and SQLite, with rclone writing to a local remote instead of S3. Its sample env file and hook are in `test/config`.
@@ -165,9 +165,15 @@ Versions are SemVer for the image interface (env vars, volumes, scripts, behavio
 
 Borg and rclone are downloaded with signature checks; bump `BORG_VERSION` / `RCLONE_VERSION` in the `Dockerfile` to upgrade. Image is `linux/amd64` only.
 
+## Release
+
+Run the "Release" workflow on `main` with the new version (Actions > Release > Run workflow, or `gh workflow run release.yml -f version=1.2.0`). It runs `just release`, which also works locally with `docker login` and `gh auth login` done. The release notes list the PRs merged since the last version.
+
+The workflow needs the repo variable `DOCKERHUB_USERNAME` and the repo secret `DOCKERHUB_TOKEN`: a Docker Hub personal access token with read and write permission.
+
 ## Updates
 
 Renovate opens one PR with all updates for the Debian base image, `BORG_VERSION`, `RCLONE_VERSION` and `MARIADB_VERSION` in the `Dockerfile`, and the GitHub Actions. It runs self-hosted as a GitHub Actions workflow (`.github/workflows/renovate.yml`, daily early morning, or manually via "Run workflow"); config in `renovate.json`. The workflow needs the repo secret `RENOVATE_TOKEN`: a fine-grained token for this repo only, read/write on contents, pull requests, issues, commit statuses and workflows.
 
 - Borg, MariaDB and Debian majors only appear on the "Dependency Dashboard" issue; tick them there when ready to migrate. Each gets its own PR.
-- The PR is only automerged if it contains nothing but GitHub Actions updates (including the Renovate image in the workflow), majors excluded. There is no CI, so run `just verify` before merging it otherwise and `just release` to publish.
+- The PR is only automerged if it contains nothing but GitHub Actions updates (including the Renovate image in the workflow), majors excluded. Merge it manually otherwise, once the "Verify" workflow (`just verify` on every PR) is green, then [release](#release).
