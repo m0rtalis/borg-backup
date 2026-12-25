@@ -16,11 +16,28 @@
   "minimumReleaseAgeBehaviour": "timestamp-optional",
   "packageRules": [
     {
+      "description": "One PR for all updates",
+      "matchPackageNames": [
+        "*"
+      ],
+      "groupName": "all dependencies",
+      "separateMajorMinor": false
+    },
+    {
       "description": "Keep images pinned by tag and digest",
       "matchManagers": [
         "dockerfile"
       ],
       "pinDigests": true
+    },
+    {
+      "description": "Keep offering minors of these while a major waits for approval",
+      "matchPackageNames": [
+        "borgbackup/borg",
+        "mariadb",
+        "debian"
+      ],
+      "separateMajorMinor": true
     },
     {
       "description": "Majors need manual work: Borg 2 has a new repo format, a MariaDB series must match the servers, the Debian codename is also in the apt repos",
@@ -32,7 +49,8 @@
       "matchUpdateTypes": [
         "major"
       ],
-      "dependencyDashboardApproval": true
+      "dependencyDashboardApproval": true,
+      "groupName": null
     },
     {
       "description": "Low-risk: GitHub Actions only",
