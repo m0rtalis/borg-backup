@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     container:
-      image: renovate/renovate:45.48.3
+      image: renovate/renovate:45.48.5
     env:
       HOME: /home/ubuntu
       LOG_LEVEL: info
