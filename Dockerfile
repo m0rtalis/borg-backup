@@ -1,4 +1,4 @@
-FROM debian:bookworm AS builder
+FROM debian:bookworm@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6 AS builder
 
 # https://github.com/borgbackup/borg/releases/
 # renovate: datasource=github-releases depName=borgbackup/borg
@@ -45,7 +45,7 @@ RUN wget -q -O /mariadb.asc "https://supplychain.mariadb.com/MariaDB-Server-GPG-
 RUN wget -q -O /pgdg.asc "https://www.postgresql.org/media/keys/ACCC4CF8.asc" \
     && echo "deb [signed-by=/usr/share/keyrings/pgdg.asc] http://apt.postgresql.org/pub/repos/apt bookworm-pgdg main" > /pgdg.list
 
-FROM debian:bookworm
+FROM debian:bookworm@sha256:b67460dbc208490b4a9bc304fbf64bdbba683ac535343686e2fe5639eeffd9e6
 LABEL "maintainer"="Fabian Eisinger"
 
 ENV LANG=C.UTF-8 \
