@@ -7,7 +7,7 @@ ARG BORG_GPG="9F88FB52FAF7B393"
 
 # https://rclone.org/release_signing/
 # renovate: datasource=github-releases depName=rclone/rclone
-ARG RCLONE_VERSION="v1.72.1"
+ARG RCLONE_VERSION="v1.76.1"
 ARG RCLONE_GPG="FBF737ECE9F8AB18604BD2AC93935E02FF3B54FA"
 
 # https://mariadb.com/docs/server/server-management/install-and-upgrade-mariadb/installing-mariadb/binary-packages/gpg#mariadb-community-server-debian-ubuntu-key
