@@ -161,7 +161,7 @@ just release 1.2.0   # verify, push 1.2.0, 1.2, 1 and latest, tag v1.2.0, create
 
 `just verify` is self-contained (Docker only). It covers files only, MariaDB, MariaDB with a `prepare` hook and a custom `MYSQL_PORT`, and SQLite, with rclone writing to a local remote instead of S3. Its sample env file and hook are in `test/config`.
 
-Versions are SemVer for the image interface (env vars, volumes, scripts, behavior): major for breaking changes, minor for features and tool upgrades, patch for fixes. The version is in the `org.opencontainers.image.version` label. Pin consumers to a minor tag such as `1.2`, not `latest`.
+Versions are SemVer for the image interface (env vars, volumes, scripts, behavior): major for breaking changes, minor for features, patch for fixes and dependency updates. The version is in the `org.opencontainers.image.version` label. Pin consumers to a minor tag such as `1.2`, not `latest`.
 
 Borg and rclone are downloaded with signature checks; bump `BORG_VERSION` / `RCLONE_VERSION` in the `Dockerfile` to upgrade. Image is `linux/amd64` only.
 
