@@ -53,6 +53,13 @@
       "groupName": null
     },
     {
+      "description": "MariaDB LTS only: since 12, the .3 release of each major",
+      "matchPackageNames": [
+        "mariadb"
+      ],
+      "allowedVersions": "/^\\d+\\.3$/"
+    },
+    {
       "description": "Low-risk: GitHub Actions only",
       "matchManagers": [
         "github-actions"
