@@ -12,7 +12,7 @@ Image: `teharez/borg-backup:latest`
 | `prune` | `0 4 * * *` | `borg prune` + `borg compact`, `rclone sync` to S3 |
 | `check` | `0 6 * * 5` | `borg check` |
 
-Retention: everything within 5 hours, last 3, 5 daily, 4 weekly, 3 monthly, 2 yearly.
+Retention is set with [`PRUNE_KEEP`](#retention). It has no default; the container refuses to start without it.
 
 `rclone sync` makes the bucket equal to the local repo, so the sync refuses to run when the repo in `/repo` has a different ID than the one in the bucket (e.g. an empty `/repo` mount that was initialised from scratch). Empty the bucket first if the repo was replaced on purpose. Borg warnings (exit code 1, e.g. a file changed while it was read) are logged and do not skip the sync; errors do.
 
@@ -39,6 +39,7 @@ services:
     hostname: backup
     environment:
       BUCKET_NAME: my-backup-bucket
+      PRUNE_KEEP: --keep-daily 7 --keep-weekly 4 --keep-monthly 6
       BORG_PASSPHRASE_FILE: /run/secrets/borg_passphrase
       AWS_ACCESS_KEY_ID_FILE: /run/secrets/aws_key_id
       AWS_SECRET_ACCESS_KEY_FILE: /run/secrets/aws_secret
@@ -67,6 +68,7 @@ Variables marked *file* also accept a `<NAME>_FILE` variant (Docker secrets). Se
 | Variable | Default | Description |
 | --- | --- | --- |
 | `BUCKET_NAME` | **required** | S3 bucket for the repo mirror. No default on purpose: the hostname changes on container recreate. |
+| `PRUNE_KEEP` | **required** | Archives to keep, see [Retention](#retention) |
 | `CRON_BACKUP` | `0 2 * * *` | Backup schedule |
 | `CRON_PRUNE` | `0 4 * * *` | Prune schedule |
 | `CRON_CHECK` | `0 6 * * 5` | Check schedule |
@@ -77,6 +79,18 @@ Variables marked *file* also accept a `<NAME>_FILE` variant (Docker secrets). Se
 | `RESTORE_GID` | empty | Group of the restored files. Default: the gid stored in the archive. |
 | `EXCLUDE` | empty | Space separated Borg patterns, each passed as `--exclude`, e.g. `pf:/data/mail sh:/data/**/*.tmp`. Patterns cannot contain spaces. |
 | `EXCLUDE_IF_PRESENT` | empty | Space separated file names, each passed as `--exclude-if-present`. Directories containing one are skipped. |
+
+### Retention
+
+`PRUNE_KEEP` holds the `--keep-*` options of [`borg prune`](https://borgbackup.readthedocs.io/en/stable/usage/prune.html), on one line. Everything they do not keep is deleted by the next `prune`, in the local repo and in the bucket.
+
+| Example | Keeps |
+| --- | --- |
+| `--keep-daily 7 --keep-weekly 4 --keep-monthly 6` | 7 daily, 4 weekly and 6 monthly archives |
+| `--keep-within 2d --keep-daily 14` | everything from the last 2 days, then 14 daily archives |
+| `--keep-last -1` | all archives |
+
+Other options, unknown rules and missing values are rejected at start.
 
 ### S3 / rclone
 

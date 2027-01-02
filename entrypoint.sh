@@ -49,6 +49,22 @@ port_env() {
 	export "${var}"="${def}"
 }
 
+# No default: pruning deletes archives for good, so the user has to choose the policy.
+docker_setup_prune_env() {
+	var_env 'PRUNE_KEEP'
+	if [[ -z "${PRUNE_KEEP}" ]]; then
+		echo "PRUNE_KEEP is required, e.g. '--keep-daily 7 --keep-weekly 4 --keep-monthly 6'"
+		exit 1
+	fi
+	# Other options are rejected because e.g. --glob-archives would prune archives outside ARCHIVE_PREFIX
+	local counts="last|secondly|minutely|hourly|daily|weekly|monthly|13weekly|3monthly|yearly"
+	local rule="--keep-(within[ =][1-9][0-9]*[Hdwmy]|(${counts})[ =](-1|[0-9]+))"
+	if [[ ! "${PRUNE_KEEP}" =~ ^${rule}(\ +${rule})*$ ]]; then
+		echo "PRUNE_KEEP must be a single line of --keep-* options of borg prune with values: '${PRUNE_KEEP}'"
+		exit 1
+	fi
+}
+
 docker_setup_borg_env() {
 	var_env 'ARCHIVE_PREFIX'
 	var_env 'ARCHIVE_BASENAME' "{now:%Y-%m-%dT%H:%M:%S}"
@@ -182,6 +198,7 @@ EOF
 
 main() {
 	docker_setup_borg_env
+	docker_setup_prune_env
 	docker_setup_rclone_env
 	docker_setup_mysql_env
 	docker_setup_postgres_env
