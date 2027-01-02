@@ -7,10 +7,32 @@ set -o pipefail
 # shellcheck disable=SC1091
 source /container.env
 
+# Sets major to the major version of the server
+check_server() {
+	local version
+	version="$(psql \
+		--host="${POSTGRES_HOST}" \
+		--port="${POSTGRES_PORT}" \
+		--username="${POSTGRES_USER}" \
+		--no-password \
+		--dbname=postgres \
+		--no-psqlrc \
+		--tuples-only \
+		--no-align \
+		--command='SHOW server_version_num')"
+	major=$((version / 10000))
+	if ((major < 15)); then
+		echo "PostgreSQL ${major} is not supported, the oldest supported version is 15" >&2
+		exit 1
+	fi
+}
+
 backup() {
 	echo "Backup postgresql server ${POSTGRES_HOST}"
 	export PGPASSWORD="${POSTGRES_PASSWORD}"
-	pg_dumpall \
+	check_server
+	# pg_dumpall refuses newer servers, and a dump from a newer client may not load into an older server
+	"/usr/lib/postgresql/${major}/bin/pg_dumpall" \
 		--host="${POSTGRES_HOST}" \
 		--port="${POSTGRES_PORT}" \
 		--username="${POSTGRES_USER}" \
@@ -24,11 +46,14 @@ backup() {
 restore() {
 	echo "Restore postgresql server ${POSTGRES_HOST}"
 	export PGPASSWORD="${POSTGRES_PASSWORD}"
+	check_server
+	# The default is the database named like the user, which the dump could then not drop and recreate
 	psql \
 		--host="${POSTGRES_HOST}" \
 		--port="${POSTGRES_PORT}" \
 		--username="${POSTGRES_USER}" \
 		--no-password \
+		--dbname=postgres \
 		--quiet \
 		--file "${OTHER_DATA}/postgres-dump.sql"
 }

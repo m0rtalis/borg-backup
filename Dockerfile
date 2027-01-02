@@ -75,6 +75,10 @@ RUN apt-get update \
        mariadb-common=1:${MARIADB_VERSION}.* \
        libmariadb3=1:${MARIADB_VERSION}.* \
 	   postgresql-client-15 \
+	   postgresql-client-16 \
+	   postgresql-client-17 \
+	   postgresql-client-18 \
+	   postgresql-client-19 \
 	&& rm -rf /var/lib/apt/lists/*
 
 

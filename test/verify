@@ -2,6 +2,7 @@
 # Verifies backup, prune, check and restore of an image for these setups: files only, MariaDB,
 # MariaDB with a prepare hook, MariaDB on a custom port, plus EXCLUDE and EXCLUDE_IF_PRESENT,
 # upload after borg warnings, the guard against a replaced repo, numeric owners and RESTORE_UID/GID,
+# other MariaDB series, every PostgreSQL major with a client in the image, an unsupported older one,
 # and SQLite databases (consistent copy under writes, restore, rejected paths). Usage: verify IMAGE
 # Deviation from production: rclone uses a local-backend remote instead of AWS S3.
 set -uo pipefail
@@ -155,6 +156,17 @@ restore_usage() {
 	check "$1: restore" bash -c "printf 'y\n' | docker exec -i vb-$1 restore"
 }
 
+# Args: container, expected message, command...; the command must fail and print the message
+fails_with() {
+	local c="$1" msg="$2" out
+	shift 2
+	if out="$(docker exec "${c}" "$@" 2>&1)"; then
+		echo "succeeded: ${out}"
+		return 1
+	fi
+	grep -q "${msg}" <<<"${out}" || { echo "${out}"; return 1; }
+}
+
 docker network create "${NET}" >/dev/null
 start_db vb-db database
 start_db vb-dbport dbport --port=3307
@@ -252,9 +264,78 @@ restore_usage port
 check "port: DB restored" db_has vb-dbport portdb.t port-row
 check "port: RESTORE_UID and RESTORE_GID applied" test "$(docker exec vb-port stat -c %u:%g /data/file.txt /data)" = $'7000:7001\n7000:7001'
 
+# 10.11 has no TLS by default, which the client rejects without this option
+printf '[client]\ndisable-ssl-verify-server-cert\n' > "${W}/no-tls.cnf"
+for v in 10.11 11.4 11.8 13.1; do
+	name="mariadb${v}"
+	client_config=()
+	if [[ "${v}" == 10.11 ]]; then
+		client_config=(-v "${W}/no-tls.cnf:/etc/mysql/conf.d/no-tls.cnf:ro")
+	fi
+	DB_IMAGE="mariadb:${v}" start_db "vb-db${v}" "db${v}"
+	wait_db "vb-db${v}" 3306
+	seed "vb-db${v}" appdb app-row
+	run_usage "${name}" \
+		-v "${W}/sec/dbpw:/run/secrets/dbpw:ro" \
+		-e "ARCHIVE_PREFIX=${name}_${DOMAIN}_" -e "BUCKET_NAME=/remote/${DOMAIN}/${name}" \
+		-e "MYSQL_HOST=db${v}" -e MYSQL_DATABASE=appdb \
+		-e MYSQL_ROOT_PASSWORD_FILE=/run/secrets/dbpw "${client_config[@]}"
+	check "${name}: backup" docker exec "vb-${name}" backup
+	db "vb-db${v}" -e "DROP DATABASE appdb"
+	restore_usage "${name}"
+	check "${name}: DB restored" db_has "vb-db${v}" appdb.t app-row
+	docker rm -f "vb-db${v}" >/dev/null
+done
+
+# Args: container, psql args...
+pg() {
+	local c="$1"
+	shift
+	docker exec "${c}" psql -h 127.0.0.1 -U app -v ON_ERROR_STOP=1 -qtA "$@"
+}
+
+pg_has() {
+	test "$(pg "$1" -c "SELECT v FROM t")" = "$2"
+}
+
+# Args: server major
+verify_postgres() {
+	local v="$1" name="postgres$1" c="vb-pg$1"
+	# The user has a database of the same name, like the official image sets up by default
+	docker run -d --label vb-verify --name "${c}" --network "${NET}" --network-alias "pg${v}" \
+		-e POSTGRES_USER=app -e POSTGRES_PASSWORD="${DBPW}" "postgres:${v}-alpine" >/dev/null
+	wait_for 120 pg "${c}" -c 'SELECT 1' || { echo "${c} did not start"; exit 1; }
+	pg "${c}" -c "CREATE TABLE t (v text PRIMARY KEY)" -c "INSERT INTO t VALUES ('app-row')" \
+		|| { echo "Seeding ${c} failed"; exit 1; }
+	run_usage "${name}" \
+		-v "${W}/sec/dbpw:/run/secrets/dbpw:ro" \
+		-e "ARCHIVE_PREFIX=${name}_${DOMAIN}_" -e "BUCKET_NAME=/remote/${DOMAIN}/${name}" \
+		-e "POSTGRES_HOST=pg${v}" -e POSTGRES_USER=app \
+		-e POSTGRES_PASSWORD_FILE=/run/secrets/dbpw
+	if ((v < 15)); then
+		check "${name}: backup rejected" fails_with "vb-${name}" "PostgreSQL ${v} is not supported" backup
+		check "${name}: restore rejected" fails_with "vb-${name}" "PostgreSQL ${v} is not supported" backup-postgresql restore
+		docker rm -f "${c}" >/dev/null
+		return
+	fi
+	check "${name}: backup" docker exec "vb-${name}" backup
+	check "${name}: dumped with client ${v}" \
+		docker exec "vb-${name}" grep -q "Dumped by pg_dump version ${v}\." /other_data/postgres-dump.sql
+	pg "${c}" -c "UPDATE t SET v = 'changed'"
+	restore_usage "${name}"
+	check "${name}: DB restored" pg_has "${c}" app-row
+	docker rm -f "${c}" >/dev/null
+}
+
+PG_CLIENTS="$(sed -n 's/.*postgresql-client-\([0-9]*\).*/\1/p' "${HERE}/../Dockerfile")"
+verify_postgres 14
+for v in ${PG_CLIENTS}; do
+	verify_postgres "${v}"
+done
+
 # Args: container, optional database path
 sqlite_rows() {
-	docker exec "$1" sqlite3 "${2:-/data/app.db}" "SELECT count(*) FROM t"
+	docker exec "$1" sqlite3 -cmd ".timeout 5000" "${2:-/data/app.db}" "SELECT count(*) FROM t"
 }
 
 # More than 100 pages, the step size of the sqlite3 CLI's .backup, so a writer can overlap a multi-step copy
@@ -273,17 +354,6 @@ delete_sqlite() {
 	docker exec "$1" sh -c '
 		rm -f "$1" "$1-wal" "$1-shm" "$1-journal"
 		for s in -wal -shm -journal; do echo stale > "$1${s}"; done' _ "${2:-/data/app.db}"
-}
-
-# Args: container, expected message, command...; the command must fail and print the message
-fails_with() {
-	local c="$1" msg="$2" out
-	shift 2
-	if out="$(docker exec "${c}" "$@" 2>&1)"; then
-		echo "succeeded: ${out}"
-		return 1
-	fi
-	grep -q "${msg}" <<<"${out}" || { echo "${out}"; return 1; }
 }
 
 # Args: SQLITE_FILES value; the container must refuse to start
