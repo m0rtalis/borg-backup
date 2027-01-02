@@ -105,7 +105,16 @@ A database is only backed up if its `*_HOST` (or, for SQLite, `SQLITE_FILES`) is
 | `POSTGRES_PASSWORD` (*file*) | | |
 | `SQLITE_FILES` | | Space separated absolute paths of SQLite databases, e.g. `/data/app.db /data/mail/main.db`. No spaces or single quotes in paths. |
 
-PostgreSQL uses `pg_dumpall` (all databases); MySQL dumps only `MYSQL_DATABASE`. Clients are MariaDB (`MARIADB_VERSION` in the `Dockerfile`) and PostgreSQL 15.
+PostgreSQL uses `pg_dumpall` (all databases); MySQL dumps only `MYSQL_DATABASE`. The MariaDB client (`MARIADB_VERSION` in the `Dockerfile`) is used for all servers; MariaDB 10.11 to 13.1 are tested. PostgreSQL 15 to 19 servers are dumped with the client of the same major version. Older servers are not supported: `backup` and `restore` fail. Newer servers fail the backup until their client is added to the `Dockerfile`.
+
+The MariaDB client requires TLS, which servers before 11.4 do not offer by default (`SSL is required, but the server does not support it`). Enable TLS on the server, or, if you trust the network, mount a file with these lines into `/etc/mysql/conf.d/`:
+
+```ini
+[client]
+disable-ssl-verify-server-cert
+```
+
+Before a PostgreSQL `restore`, stop the applications that use the databases: a database with open connections is not replaced, and `restore` still exits with 0. Errors about the current user (`cannot be dropped`, `already exists`) are harmless.
 
 SQLite databases are copied with `sqlite3 .backup`, which is consistent while the application keeps writing, to the same path below `/other_data/sqlite`. The directory of a database must be mounted read-write, because SQLite creates files next to it; a read-only mount fails the backup, as does a listed path that is not a file. A large database that is written to constantly can make the copy slow, because it restarts when another connection writes between its steps.
 
@@ -155,11 +164,11 @@ Requires [just](https://github.com/casey/just).
 
 ```sh
 just build           # docker build
-just verify          # build + backup/prune/check/restore against throwaway MariaDB containers
+just verify          # build + backup/prune/check/restore against throwaway database containers
 just release 1.2.0   # verify, push 1.2.0, 1.2, 1 and latest, tag v1.2.0, create the GitHub release
 ```
 
-`just verify` is self-contained (Docker only). It covers files only, MariaDB, MariaDB with a `prepare` hook and a custom `MYSQL_PORT`, and SQLite, with rclone writing to a local remote instead of S3. Its sample env file and hook are in `test/config`.
+`just verify` is self-contained (Docker only). It covers files only, several MariaDB series, MariaDB with a `prepare` hook and a custom `MYSQL_PORT`, PostgreSQL 15 to 19, and SQLite, with rclone writing to a local remote instead of S3. Its sample env file and hook are in `test/config`.
 
 Versions are SemVer for the image interface (env vars, volumes, scripts, behavior): major for breaking changes, minor for features, patch for fixes and dependency updates. The version is in the `org.opencontainers.image.version` label. Pin consumers to a minor tag such as `1.2`, not `latest`.
 
