@@ -83,16 +83,13 @@ restore() {
 
 prune() {
     echo "Prune borg repo"
+    local -a keep
+    read -ra keep <<<"${PRUNE_KEEP}"
     borg prune \
         --stats \
         --list \
         --glob-archives "${ARCHIVE_PREFIX}*" \
-        --keep-within 5H \
-        --keep-last 3 \
-        --keep-daily 5 \
-        --keep-weekly 4 \
-        --keep-monthly 3 \
-        --keep-yearly 2 \
+        "${keep[@]}" \
         "${BORG_REPO}"
     borg compact "${BORG_REPO}"
 }

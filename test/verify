@@ -3,7 +3,8 @@
 # MariaDB with a prepare hook, MariaDB on a custom port, plus EXCLUDE and EXCLUDE_IF_PRESENT,
 # upload after borg warnings, the guard against a replaced repo, numeric owners and RESTORE_UID/GID,
 # other MariaDB series, every PostgreSQL major with a client in the image, an unsupported older one,
-# and SQLite databases (consistent copy under writes, restore, rejected paths). Usage: verify IMAGE
+# SQLite databases (consistent copy under writes, restore, rejected paths), and PRUNE_KEEP.
+# Usage: verify IMAGE
 # Deviation from production: rclone uses a local-backend remote instead of AWS S3.
 set -uo pipefail
 
@@ -287,6 +288,13 @@ WRAPPER
 check "files: warnings still sync" warning_sync
 docker exec vb-files rm /usr/local/bin/borg
 
+# Args: container, expected number of archives after a prune
+prune_leaves() {
+	docker exec "$1" prune || return 1
+	test "$(docker exec "$1" bash -c 'source /container.env; borg list --short "$BORG_REPO"' | wc -l)" = "$2"
+}
+check "files: PRUNE_KEEP applied" prune_leaves vb-files 1
+
 docker exec vb-files bash -c 'rm /data/file.txt /data/owned.txt && groupmod -g 6000 ghost && usermod -u 6000 ghost'
 restore_usage files
 check "files: file restored" grep -q files-data "${W}/files/data/file.txt"
@@ -375,12 +383,29 @@ delete_sqlite() {
 # Args: SQLITE_FILES value; the container must refuse to start
 rejects_start() {
 	local out
-	if out="$(docker run --rm -e BORG_PASSPHRASE=x -e BUCKET_NAME=x -e "SQLITE_FILES=$1" "${IMAGE}" true 2>&1)"; then
+	if out="$(docker run --rm -e BORG_PASSPHRASE=x -e BUCKET_NAME=x -e "PRUNE_KEEP=--keep-last 1" -e "SQLITE_FILES=$1" "${IMAGE}" true 2>&1)"; then
 		echo "started with SQLITE_FILES=$1"
 		return 1
 	fi
 	grep -q "SQLITE_FILES entries" <<<"${out}" || { echo "${out}"; return 1; }
 }
+
+# Args: PRUNE_KEEP value; the container must refuse to start
+rejects_prune_keep() {
+	local out
+	if out="$(docker run --rm -e BORG_PASSPHRASE=x -e BUCKET_NAME=x -e "PRUNE_KEEP=$1" "${IMAGE}" true 2>&1)"; then
+		echo "started with PRUNE_KEEP=$1"
+		return 1
+	fi
+	grep -q "^PRUNE_KEEP " <<<"${out}" || { echo "${out}"; return 1; }
+}
+check "PRUNE_KEEP: empty rejected at start" rejects_prune_keep ""
+check "PRUNE_KEEP: unknown rule rejected at start" rejects_prune_keep "--keep-dayly 7"
+check "PRUNE_KEEP: missing value rejected at start" rejects_prune_keep "--keep-daily"
+check "PRUNE_KEEP: zero interval rejected at start" rejects_prune_keep "--keep-within 0H"
+check "PRUNE_KEEP: other option rejected at start" rejects_prune_keep "--keep-daily 7 --glob-archives *"
+# Only the first line would reach borg
+check "PRUNE_KEEP: second line rejected at start" rejects_prune_keep $'--keep-daily 7\n--keep-weekly 4'
 
 SQLITE_EXCLUDE="${BASE_EXCLUDE} pf:/data/app.db pf:/data/app.db-wal pf:/data/app.db-shm"
 
